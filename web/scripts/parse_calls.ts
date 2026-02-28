@@ -5,9 +5,33 @@ import path from 'path';
 const sourcePath = path.join(__dirname, '../../sd_source/sd_calls.txt');
 const outputPath = path.join(__dirname, '../src/lib/calls.json');
 
+// Duplicate enums for script usage (Node.js doesn't easily import from src/lib/types.ts)
+enum DanceLevel {
+  XYZ = 0, Mainstream = 1, Plus = 2, PQR = 3, A1 = 4, A2 = 5, C1 = 6, C2 = 7,
+  C3A = 8, C3 = 9, C3X = 10, C4A = 11, C4 = 12, C4X = 13, DontShow = 14
+}
+
+const levelMap: Record<string, number> = {
+  "xyz": DanceLevel.XYZ,
+  "mainstream": DanceLevel.Mainstream,
+  "plus": DanceLevel.Plus,
+  "pqr": DanceLevel.PQR,
+  "a1": DanceLevel.A1,
+  "a2": DanceLevel.A2,
+  "c1": DanceLevel.C1,
+  "c2": DanceLevel.C2,
+  "c3a": DanceLevel.C3A,
+  "c3": DanceLevel.C3,
+  "c3x": DanceLevel.C3X,
+  "c4a": DanceLevel.C4A,
+  "c4": DanceLevel.C4,
+  "c4x": DanceLevel.C4X,
+  "dontshow": DanceLevel.DontShow
+};
+
 type CallDef = {
   name: string;
-  level: string;
+  level: number;
   tags: string[];
   definitions: any[];
 };
@@ -26,9 +50,10 @@ function parse() {
     const callMatch = line.match(/^call\s+"([^"]+)"\s+(\w+)(.*)/);
     if (callMatch) {
       if (currentCall) calls.push(currentCall);
+      const levelStr = callMatch[2].toLowerCase();
       currentCall = {
         name: callMatch[1],
-        level: callMatch[2],
+        level: levelMap[levelStr] ?? DanceLevel.C4X,
         tags: callMatch[3].trim().split(/\s+/).filter(t => t),
         definitions: []
       };

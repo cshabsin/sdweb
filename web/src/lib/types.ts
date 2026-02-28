@@ -1,9 +1,15 @@
 /**
  * SD -- square dance caller's helper (TypeScript Port)
  * Core Type Definitions and Bitmasks
+ *
+ * This file contains the TypeScript equivalents of the core C++ structures
+ * found in sd.h and database.h. It uses Bitwise operations and BigInts
+ * to maintain compatibility with the legacy engine's logic.
  */
 
-// From database.h
+/**
+ * Dance Level - Maps to dance_level enum in database.h
+ */
 export enum DanceLevel {
   XYZ = 0, // "Mainstream2026"
   Mainstream = 1,
@@ -23,7 +29,10 @@ export enum DanceLevel {
   NonexistentConcept = 15,
 }
 
-// From database.h - SetupKind
+/**
+ * Setup Kind - Maps to setup_kind enum in database.h
+ * Represents the geometric shape of a formation.
+ */
 export enum SetupKind {
   Nothing = 0,
   S1x1, S1x2, S1x3, S2x2, S1x4, SDmd, SStar, STrngl, STrngl4, SBeehive, SVee, SBone6, SShort6,
@@ -47,16 +56,88 @@ export enum SetupKind {
   NUM_SETUP_KINDS
 }
 
-// From sd.h - Facing directions and PIDs
-export const DIR_MASK = 0x0000080BU; // BIT_PERSON | 3
-export enum Direction {
-  North = 0x00000808U, // BIT_PERSON | 010U (octal 8)
-  South = 0x0000080AU, // BIT_PERSON | 012U (octal 10)
-  East  = 0x00000801U, // BIT_PERSON | 001U (octal 1)
-  West  = 0x00000803U, // BIT_PERSON | 003U (octal 3)
-}
+/**
+ * Direction Bitmasks - from id1 in sd.h
+ */
+export const DirectionBits = {
+  BIT_PERSON:   0x00000800,
+  BIT_ACT_PHAN: 0x00000400,
+  BIT_TANDVIRT: 0x00000200,
+  
+  // These are relative to North=0, East=90CW, etc.
+  D_MASK:       0x0000080B,
+  D_NORTH:      0x00000808, // Octal 010
+  D_SOUTH:      0x0000080A, // Octal 012
+  D_EAST:       0x00000801, // Octal 001
+  D_WEST:       0x00000803, // Octal 003
+} as const;
 
-// 64-bit Heritable Flags (heritflags in C++)
+/**
+ * ID1 Bits - Frequently changing state (facing, roll, slide)
+ */
+export const ID1_BITS = {
+  OVERCAST_BIT:     0x40000000,
+  NSLIDE_MASK:      0x30000000,
+  SLIDE_IS_R:       0x10000000,
+  SLIDE_IS_L:       0x20000000,
+  
+  PERSON_MOVED:     0x08000000,
+  NROLL_MASK:       0x0E000000,
+  ROLL_DIRMASK:     0x06000000,
+  ROLL_IS_R:        0x02000000,
+  ROLL_IS_L:        0x04000000,
+  ROLL_IS_M:        0x06000000,
+  
+  STABLE_ENAB:      0x01000000,
+  XPID_MASK:        0x000007C0, // 5 bits for 0-31 IDs
+} as const;
+
+/**
+ * ID2 Bits - Evaluation bits (Center, End, Lead, Trailer, Beau, Belle)
+ * These are updated from geometry at the start of a call.
+ */
+export const ID2_BITS = {
+  CTR2:         0x80000000,
+  BELLE:        0x40000000,
+  BEAU:         0x20000000,
+  CTR6:         0x10000000,
+  TRAILER:      0x02000000,
+  LEAD:         0x01000000,
+  CENTER:       0x00002000,
+  END:          0x00001000,
+  CTR4:         0x00000800,
+  
+  // Permanent Identity Bits (Gender/Home)
+  PERM_BOY:     0x00000002,
+  PERM_GIRL:    0x00000001,
+  PERM_HEAD:    0x00000008,
+  PERM_SIDE:    0x00000004,
+} as const;
+
+/**
+ * ID3 Bits - Proximity and unsymmetrical selectors
+ */
+export const ID3_BITS = {
+  NEARCOL:      0x80000000,
+  NEARLINE:     0x40000000,
+  NEARBOX:      0x20000000,
+  FARCOL:       0x08000000,
+  FARLINE:      0x04000000,
+  FARBOX:       0x02000000,
+  
+  FACEFRONT:    0x00000200,
+  FACEBACK:     0x00000100,
+  FACELEFT:     0x00000080,
+  FACERIGHT:    0x00000040,
+} as const;
+
+/**
+ * 64-bit Heritable Flags (heritflags in C++)
+ * Used for concept modifiers like "Left", "Magic", "Diamond".
+ * 
+ * CRITICAL: These MUST be used with BigInt literals (e.g. `n`) and 
+ * bitwise operators on BigInts.
+ */
 export const InheritFlags = {
   Diamond:    1n << 0n,
   Reverse:    1n << 1n,
@@ -77,18 +158,26 @@ export const InheritFlags = {
   Twisted:    1n << 16n,
   Fractal:    1n << 17n,
   Fast:       1n << 18n,
-  // ... more flags can be added as needed
 } as const;
 
+/**
+ * Person Record - The fundamental state of a dancer.
+ */
 export type Person = {
-  id1: number; // facing, roll, slide, moved bits
-  id2: number; // role (center/end), gender, home position bits
-  id3: number; // proximity, relative facing bits
+  /** Facing, roll, slide, moved bits (see ID1_BITS) */
+  id1: number; 
+  /** Role (center/end), gender, permanent identity bits (see ID2_BITS) */
+  id2: number; 
+  /** Proximity, relative facing, unsymmetrical bits (see ID3_BITS) */
+  id3: number; 
 };
 
+/**
+ * Setup - The geometric state of a formation.
+ */
 export type Setup = {
   kind: SetupKind;
-  rotation: number;
-  eighthRotation: number;
-  people: Person[];
+  rotation: number;        // Units of 90 degrees
+  eighthRotation: number;  // Units of 45 degrees
+  people: Person[];        // Up to 32 dancers
 };
