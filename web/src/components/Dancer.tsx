@@ -1,21 +1,22 @@
 
 import React from 'react';
 
+import { Dancer as DancerType, Facing } from '@/lib/types';
+
 type DancerProps = {
   x: number; // grid x
   y: number; // grid y
-  isBoy: boolean;
-  label: string;
-  facing: 'N' | 'S' | 'E' | 'W';
+  dancer: DancerType;
   color?: string;
 };
 
 const GRID_UNIT = 44;
 const OFFSET = 41;
 
-export const Dancer: React.FC<DancerProps> = ({ x, y, isBoy, label, facing, color = 'lightskyblue' }) => {
+export const Dancer: React.FC<DancerProps> = ({ x, y, dancer, color = 'lightskyblue' }) => {
   const cx = OFFSET + x * GRID_UNIT;
   const cy = OFFSET + y * GRID_UNIT;
+  const { gender, facing, id } = dancer;
 
   // Render "nose" based on facing
   const nosePos = {
@@ -27,14 +28,14 @@ export const Dancer: React.FC<DancerProps> = ({ x, y, isBoy, label, facing, colo
 
   return (
     <g transform={`translate(${cx}, ${cy})`}>
-      {isBoy ? (
+      {gender === 'Boy' ? (
         <rect x={-9} y={-9} width={18} height={18} fill={color} stroke="black" />
       ) : (
         <circle r={9} fill={color} stroke="black" />
       )}
       {/* The Nose */}
       <circle cx={nosePos.dx} cy={nosePos.dy} r={3} fill="black" />
-      {/* Label */}
+      {/* Label - showing ID+1 for standard dancer numbers 1-8 */}
       <text
         dy=".3em"
         textAnchor="middle"
@@ -42,7 +43,7 @@ export const Dancer: React.FC<DancerProps> = ({ x, y, isBoy, label, facing, colo
         fill="black"
         style={{ pointerEvents: 'none', userSelect: 'none' }}
       >
-        {label}
+        {id + 1}
       </text>
     </g>
   );
