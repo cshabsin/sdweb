@@ -36,6 +36,37 @@ type CallDef = {
   definitions: any[];
 };
 
+type ActionInstruction = {
+  raw: string;
+  endSlot: number;
+  endFacing: string;
+  roll: string;
+  turns: string[];
+  isIllegal: boolean;
+};
+
+function parseActionToken(token: string): ActionInstruction {
+  if (token === '0') {
+    return { raw: token, endSlot: -1, endFacing: 'N', roll: 'None', turns: [], isIllegal: true };
+  }
+  const match = token.match(/^([CA]*)([RLMZ]?)(\d+)([NSEW])$/);
+  if (!match) return { raw: token, endSlot: -1, endFacing: 'N', roll: 'None', turns: [], isIllegal: true };
+  const [, turnsStr, rollChar, slotStr, facingChar] = match;
+  const turns = [...turnsStr].map(c => c === 'C' ? 'CW' : 'CCW');
+  let roll = 'None';
+  if (rollChar === 'R') roll = 'Right';
+  else if (rollChar === 'L') roll = 'Left';
+  else if (rollChar === 'M') roll = 'Middle';
+  return {
+    raw: token,
+    endSlot: parseInt(slotStr, 10),
+    endFacing: facingChar,
+    roll,
+    turns,
+    isIllegal: false
+  };
+}
+
 function parse() {
   const content = fs.readFileSync(sourcePath, 'utf8');
   const lines = content.split(/\r?\n/);
@@ -62,9 +93,33 @@ function parse() {
 
     if (currentCall) {
       if (line.startsWith('setup')) {
-        currentCall.definitions.push({ type: 'setup', content: line });
-      } else if (line.startsWith('array')) {
-        currentCall.definitions.push({ type: 'array', content: line });
+        // Parse setup line: setup <start> <end> [rotation]
+        const parts = line.split(/\s+/);
+        const startSetup = parts[1];
+        const endSetup = parts[2];
+        
+        // Look ahead for array line
+        let arrayLine = '';
+        for (let j = i + 1; j < i + 5; j++) {
+          if (lines[j]?.trim().startsWith('array')) {
+            arrayLine = lines[j].trim();
+            break;
+          }
+        }
+
+        if (arrayLine) {
+          const arrayMatch = arrayLine.match(/array\s+\[(.*)\]/);
+          if (arrayMatch) {
+            const tokens = arrayMatch[1].trim().split(/\s+/);
+            const actions = tokens.map(parseActionToken);
+            currentCall.definitions.push({
+              type: 'array',
+              startSetup,
+              endSetup,
+              actions
+            });
+          }
+        }
       } else if (line.startsWith('seq')) {
         currentCall.definitions.push({ type: 'seq', content: line });
       }
