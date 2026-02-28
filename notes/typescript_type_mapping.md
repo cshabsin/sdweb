@@ -2,68 +2,78 @@
 
 This document outlines how the core C++ data structures from the legacy `SD` codebase are mapped to TypeScript.
 
-## 1. Bitwise Strategy
+## 1. Architectural Pivot: Readable Objects
 
-The original C++ code relies heavily on bit-packed 32-bit (`uint32_t`) and 64-bit (`uint64_t`) integers for performance and compact state representation.
+While the original C++ code (circa 1990) relied on bit-packed integers for performance, the TypeScript port prioritizes **maintainability** and **type safety**. We have replaced bitmasks with readable object properties and string literal types.
 
-### 32-bit Fields (`id1`, `id2`, `id3`)
-Standard JavaScript `number` types are used for these. Bitwise operations in JS (`&`, `|`, `^`, `~`, `<<`, `>>`) operate on 32-bit signed integers. Since the C++ code uses unsigned 32-bit integers, we use the unsigned right shift (`>>>`) when necessary to maintain the unsigned behavior in JS.
+### From Bitmasks to Strings
+- **Facing**: Instead of `0x808`, we use `'N'`, `'S'`, `'E'`, `'W'`.
+- **Gender**: Instead of `0x1`, we use `'Boy'`, `'Girl'`.
+- **Roles**: Instead of `ID2_CENTER`, we use `role: 'Center'`.
 
-*   **`id1`**: High-frequency state. Contains facing direction, roll direction, slide direction, and movement history.
-*   **`id2`**: Evaluation state. Contains role-based flags (Center, End, Beau, Belle) and permanent identity (Gender, Home position).
-*   **`id3`**: Proximity and selector state. Used for complex calls like "Near 2" or "Far Line".
+## 2. Dancer State (`Dancer` Interface)
 
-### 64-bit Fields (`heritflags`)
-JavaScript `number` cannot safely represent 64-bit integers for bitwise operations (it is limited to 31/32 bits). We use **`BigInt`** for these fields.
-
-*   **Example**: `1n << 2n` for the `Left` inheritance flag.
-*   **Important**: All operations on these flags must use BigInt literals. Mixing `number` and `BigInt` will throw a TypeError.
-
-## 2. Dancer State (`Person` Type)
-
-In the C++ code, `personrec` is a simple struct of three `uint32_t`. In TypeScript, we represent this as an object:
+The fundamental state of a dancer is represented as a TypeScript interface. This replaces the `personrec` struct (which used bit-packed `id1`, `id2`, `id3`).
 
 ```typescript
-export type Person = {
-  id1: number; // State: Facing, Roll, Slide, XPID
-  id2: number; // Role: Center/End, Beau/Belle, Perm ID
-  id3: number; // Proximity: Near/Far, Face Front/Back
-};
+export interface Dancer {
+  id: number;           // 0-7 for original 8 dancers
+  isPhantom: boolean;
+  isVirtual: boolean;   // For composite dancers (Tandem/Couples)
+  
+  // Geometry & Movement
+  facing: Facing;       // 'N' | 'S' | 'E' | 'W'
+  moved: boolean;       // Movement history (for roll/slide)
+  roll: RollDirection;  // 'Right' | 'Left' | 'Middle' | 'None'
+  slide: SlideDirection;// 'Right' | 'Left' | 'None'
+  
+  // Formation Roles (Dynamically updated per call)
+  role?: FormationRole; // 'Center' | 'End'
+  subRole?: DynamicRole;// 'Beau' | 'Belle' | 'Lead' | 'Trailer'
+  
+  // Permanent Identity
+  gender: Gender;       // 'Boy' | 'Girl'
+  isHead: boolean;      // Original position in the square (Heads/Sides)
+}
 ```
 
-### Identity (XPID)
-The `XPID` (Extended Person ID) is a 5-bit field in `id1` (mask `0x7C0`).
-- `0-7`: Original 8 dancers.
-- `8-15`: Virtual/Tandem dancers.
-- `16-31`: Active phantoms.
+## 3. Formation State (`Setup` Interface)
 
-## 3. Formation State (`Setup` Type)
-
-The `Setup` represents the global state of the square.
+The `Setup` represents the global state of the formation.
 
 ```typescript
-export type Setup = {
-  kind: SetupKind;         // The geometric arrangement (e.g. Parallel Lines)
-  rotation: number;        // Multiples of 90 degrees
-  eighthRotation: number;  // Multiples of 45 degrees
-  people: Person[];        // Array of up to 32 people (including phantoms)
-};
+export interface Setup {
+  kind: SetupKind;         // Enum index (e.g. S2x4)
+  rotation: number;        // Units of 90 degrees (0-3)
+  eighthRotation: number;  // Units of 45 degrees (0-7)
+  people: Dancer[];        // Array of up to 32 dancers
+}
 ```
 
-## 4. Directional Constants
+## 4. Concept Modifiers (`ConceptModifiers`)
 
-Directions are encoded in the low bits of `id1`. We maintain the original octal-based bit patterns for compatibility with existing lookup tables.
+Legacy `heritflags` (64-bit bitmasks) are mapped to a flat object of boolean flags. This makes it easy to check if a call is modified by "Left", "Reverse", or "Magic".
 
-| Direction | Pattern (Hex) | Description |
-|-----------|---------------|-------------|
-| North     | `0x...808`    | Octal 010   |
-| South     | `0x...80A`    | Octal 012   |
-| East      | `0x...801`    | Octal 001   |
-| West      | `0x...803`    | Octal 003   |
+```typescript
+export interface ConceptModifiers {
+  isLeft?: boolean;
+  isReverse?: boolean;
+  isMagic?: boolean;
+  // ... etc
+}
+```
 
-## 5. Porting Guidance
+## 5. Mapping Logic (X, Y)
 
-When porting logic from `.cpp` files:
-1.  **Bitwise Math**: Keep it identical. `(person.id1 & ID1_BITS.NROLL_MASK)` works the same in TS.
-2.  **Lookup Tables**: Convert large C arrays/structs into `const` objects or nested arrays in TS.
-3.  **Predicates**: C++ uses function pointers for predicates. In TS, these will be a map of functions: `const Predicates: Record<string, PredicateFn> = { ... }`.
+Coordinates are extracted from the C++ `coordrec` tables into `formations.json`. 
+- **Legacy Units**: The C++ code uses "half-dancer" units (e.g., `x = 2` means 1 dancer width from the center).
+- **TS Conversion**: We convert these to our standard 44px grid units in `web/src/lib/formations.ts`.
+- **Rotation**: Formation rotation is handled by transforming the base coordinates before rendering.
+
+## 6. Parsing Action Strings
+
+Legacy "Action Strings" like `CR1E` are decoded into structured JSON:
+- `C` -> `turn: 'CW'`
+- `R` -> `roll: 'Right'`
+- `1` -> `slotsMoved: 1`
+- `E` -> `endFacing: 'E'`
